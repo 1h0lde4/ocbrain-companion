@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +46,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import ai.ocbrain.companion.connection.PairingClient
+import ai.ocbrain.companion.connection.SecureCredentialStore
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class Destination(
     val label: String,
@@ -61,6 +77,69 @@ private enum class Destination(
 @Composable
 fun CompanionApp() {
     var destination by rememberSaveable { mutableStateOf(Destination.HOME.name) }
+    var pairingMessage by rememberSaveable { mutableStateOf("No PC is paired.") }
+    var pairingBusy by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pairedPcInfo by remember { mutableStateOf(SecureCredentialStore.pairedPc(context)) }
+
+    val scannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val qrContents = result.contents
+        if (qrContents.isNullOrBlank()) {
+            pairingMessage = "QR scanning was cancelled."
+        } else {
+            scope.launch {
+                pairingBusy = true
+                pairingMessage = "Verifying the PC identity and completing pairing…"
+                try {
+                    withContext(Dispatchers.IO) {
+                        PairingClient(context).pair(qrContents)
+                    }
+                    pairedPcInfo = SecureCredentialStore.pairedPc(context)
+                    val pcName = pairedPcInfo?.get("pc_name") ?: "OCBrain PC"
+                    pairingMessage = "Paired with $pcName. The PC granted the initial read-only permission."
+                    destination = Destination.HOME.name
+                } catch (error: Exception) {
+                    pairingMessage = error.message ?: "Pairing failed. Generate a new QR code on the PC."
+                } finally {
+                    pairingBusy = false
+                }
+            }
+        }
+    }
+
+    val launchScanner: () -> Unit = {
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("Scan the QR displayed by OCBrain on your PC")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
+        scannerLauncher.launch(options)
+    }
+
+    val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchScanner()
+        } else {
+            pairingMessage = "Local network access was not granted. OCBrain Companion cannot connect to the PC without it."
+        }
+    }
+
+    val beginScan: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= 37 &&
+            context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        } else {
+            launchScanner()
+        }
+    }
+
+    val connectionLabel = pairedPcInfo?.get("pc_name")?.takeIf { it.isNotBlank() }
+        ?.let { "Paired: $it" } ?: "Not paired"
     val selected = Destination.valueOf(destination)
 
     Scaffold(
@@ -94,7 +173,7 @@ fun CompanionApp() {
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                "Not connected",
+                                connectionLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -130,9 +209,10 @@ fun CompanionApp() {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             when (selected) {
-                Destination.HOME -> HomeScreen(onOpenSettings = {
-                    destination = Destination.SETTINGS.name
-                })
+                Destination.HOME -> HomeScreen(
+                    pairedPcName = pairedPcInfo?.get("pc_name"),
+                    onOpenSettings = { destination = Destination.SETTINGS.name }
+                )
                 Destination.PROJECTS -> EmptyWorkspaceScreen(
                     title = "Projects",
                     subtitle = "Your OCBrain projects will appear here after you connect a PC.",
@@ -148,14 +228,24 @@ fun CompanionApp() {
                     subtitle = "Project files and provenance-bearing artifacts will appear here after connection.",
                     icon = Icons.Filled.SnippetFolder
                 )
-                Destination.SETTINGS -> SettingsScreen()
+                Destination.SETTINGS -> SettingsScreen(
+                    onScan = beginScan,
+                    onClearPairing = {
+                        SecureCredentialStore.clear(context)
+                        pairedPcInfo = null
+                        pairingMessage = "Local pairing credentials cleared. The PC device record must also be revoked by the owner."
+                    },
+                    pairingMessage = pairingMessage,
+                    pairingBusy = pairingBusy,
+                    pairedPcInfo = pairedPcInfo
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HomeScreen(onOpenSettings: () -> Unit) {
+private fun HomeScreen(pairedPcName: String?, onOpenSettings: () -> Unit) {
     Text(
         "Your OCBrain workspace, on mobile.",
         style = MaterialTheme.typography.headlineSmall,
@@ -189,7 +279,8 @@ private fun HomeScreen(onOpenSettings: () -> Unit) {
                 )
             }
             Text(
-                "No PC is paired. Workspace data is not available offline yet.",
+                pairedPcName?.let { "Paired with $it. Workspace synchronization is not connected yet." }
+                    ?: "No PC is paired. Scan the QR displayed by OCBrain on your PC to connect.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -255,13 +346,50 @@ private fun EmptyWorkspaceScreen(
 }
 
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(
+    onScan: () -> Unit,
+    onClearPairing: () -> Unit,
+    pairingMessage: String,
+    pairingBusy: Boolean,
+    pairedPcInfo: Map<String, String>?
+) {
     Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-    SettingsCard(
-        icon = Icons.Outlined.Devices,
-        title = "PC pairing",
-        body = "Device pairing and authenticated connection are not enabled in this initial build. No credentials are requested or stored."
-    )
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Pair with your OCBrain PC", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "On the PC, open the OCBrain tray menu and choose “Pair Android Companion”. Scan the QR displayed by OCBrain here.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = onScan,
+                enabled = !pairingBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (pairingBusy) "Pairing…" else "Scan PC pairing QR")
+            }
+            Text(
+                pairingMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (pairingMessage.contains("failed", ignoreCase = true) ||
+                    pairingMessage.contains("not granted", ignoreCase = true)
+                ) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            pairedPcInfo?.let {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Paired PC: " + it["pc_name"].orEmpty(), fontWeight = FontWeight.SemiBold)
+                Text("Device ID: " + it["device_id"].orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Permissions: " + it["permissions"].orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onClearPairing) {
+                    Text("Clear pairing on this phone")
+                }
+            }
+        }
+    }
     SettingsCard(
         icon = Icons.Outlined.Lock,
         title = "Connectivity under your control",
