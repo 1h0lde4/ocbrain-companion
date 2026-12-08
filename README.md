@@ -73,10 +73,11 @@ gradle assembleDebug
 The Python contract tests use the standard library:
 
 ```bash
-python -m unittest discover -s pc/tests -v
+cd pc
+python -m unittest discover -s tests -v
 ```
 
-A distributable APK is not yet provided. See the build notes in `android/README.md`.
+A GitHub Actions workflow builds the debug APK and runs protocol tests. A distributable APK is not yet provided. See the build notes in `android/README.md`.
 
 ## Security
 
