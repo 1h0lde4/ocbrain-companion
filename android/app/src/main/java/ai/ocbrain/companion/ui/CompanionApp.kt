@@ -13,14 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Message
+import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SnippetFolder
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Message
+import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,7 +52,7 @@ private enum class Destination(
 ) {
     HOME("Home", Icons.Filled.Home),
     PROJECTS("Projects", Icons.Filled.FolderOpen),
-    DISCUSSIONS("Discussions", Icons.Filled.Message),
+    DISCUSSIONS("Discussions", Icons.AutoMirrored.Filled.Message),
     FILES("Files", Icons.Filled.SnippetFolder),
     SETTINGS("Settings", Icons.Filled.Settings)
 }
@@ -141,7 +141,7 @@ fun CompanionApp() {
                 Destination.DISCUSSIONS -> EmptyWorkspaceScreen(
                     title = "Discussions",
                     subtitle = "Sessions, discussions, messages and task history will load from your PC.",
-                    icon = Icons.Outlined.Message
+                    icon = Icons.AutoMirrored.Outlined.Message
                 )
                 Destination.FILES -> EmptyWorkspaceScreen(
                     title = "Files & artifacts",
