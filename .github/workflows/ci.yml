@@ -16,7 +16,7 @@ jobs:
     name: PC protocol contract tests
     runs-on: ubuntu-latest
     env:
-      PYTHONPATH: source/pc/src
+      PYTHONPATH: pc/src
     steps:
       - name: Download repository source archive
         env:
