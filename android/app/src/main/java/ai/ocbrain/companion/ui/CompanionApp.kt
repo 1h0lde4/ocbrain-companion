@@ -97,7 +97,7 @@ fun CompanionApp() {
                     }
                     pairedPcInfo = SecureCredentialStore.pairedPc(context)
                     val pcName = pairedPcInfo?.get("pc_name") ?: "OCBrain PC"
-                    pairingMessage = "Paired with $pcName. The PC granted the initial read-only permission."
+                    pairingMessage = "Paired with $pcName. The PC recognizes this device; Workspace sync is not connected yet."
                     destination = Destination.HOME.name
                 } catch (error: Exception) {
                     pairingMessage = error.message ?: "Pairing failed. Generate a new QR code on the PC."
