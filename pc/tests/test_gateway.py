@@ -115,6 +115,30 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(queries.last_call["principal_id"], "principal-1")
         self.assertEqual(queries.last_call["filters"]["project_id"], "project-1")
 
+    def test_discussion_query_requires_parent_session_and_project(self):
+        gateway, queries, *_ = build_gateway()
+        with self.assertRaises(InvalidRequest):
+            asyncio.run(
+                gateway.query(
+                    credential="paired-device-token",
+                    resource="messages",
+                    filters={"project_id": "project-1", "discussion_id": "discussion-1"},
+                )
+            )
+        self.assertIsNone(queries.last_call)
+
+    def test_unknown_query_scope_filter_is_rejected(self):
+        gateway, queries, *_ = build_gateway()
+        with self.assertRaises(InvalidRequest):
+            asyncio.run(
+                gateway.query(
+                    credential="paired-device-token",
+                    resource="projects",
+                    filters={"filesystem_path": "C:/private"},
+                )
+            )
+        self.assertIsNone(queries.last_call)
+
     def test_unknown_query_resource_is_rejected(self):
         gateway, queries, *_ = build_gateway()
         with self.assertRaises(InvalidRequest):

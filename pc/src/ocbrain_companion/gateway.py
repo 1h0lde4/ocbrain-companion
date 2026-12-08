@@ -5,7 +5,13 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
-from .contracts import AuthenticatedCommand, CommandRequest, WorkspaceEvent
+from .contracts import (
+    AuthenticatedCommand,
+    CommandRequest,
+    ProtocolError,
+    WorkspaceEvent,
+    WorkspaceScope,
+)
 from .ports import (
     DeviceAuthenticator,
     GovernancePort,
@@ -26,6 +32,7 @@ QUERY_RESOURCES = frozenset(
         "artifacts",
     }
 )
+QUERY_SCOPE_FILTERS = frozenset({"project_id", "session_id", "discussion_id"})
 
 
 class Unauthorized(PermissionError):
@@ -84,11 +91,25 @@ class CompanionGateway:
             raise InvalidRequest("unsupported Workspace query resource")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
             raise InvalidRequest("limit must be between 1 and 200")
+
+        scope_filters = dict(filters or {})
+        unknown_filters = set(scope_filters) - QUERY_SCOPE_FILTERS
+        if unknown_filters:
+            raise InvalidRequest("unsupported Workspace scope filter")
+        try:
+            WorkspaceScope(
+                project_id=scope_filters.get("project_id"),
+                session_id=scope_filters.get("session_id"),
+                discussion_id=scope_filters.get("discussion_id"),
+            )
+        except ProtocolError as exc:
+            raise InvalidRequest("Workspace query scope is missing an ancestor") from exc
+
         device = await self.authenticate(credential)
         return await self._workspace_queries.query(
             principal_id=device.principal_id,
             resource=resource,
-            filters=dict(filters or {}),
+            filters=scope_filters,
             cursor=cursor,
             limit=limit,
         )
