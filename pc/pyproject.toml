@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocbrain-companion-host"
+version = "0.1.0"
+description = "PC-side protocol contracts and integration boundary for OCBrain Companion"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+api = ["fastapi>=0.115,<1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
